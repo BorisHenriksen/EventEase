@@ -1,0 +1,19 @@
+@* A single headline figure, used in a Bootstrap .row (renders its own .col). *@
+<div class="col">
+    <div class="card h-100 stat-tile">
+        <div class="card-body">
+            <div class="text-muted small">@Label</div>
+            <div class="fs-3 fw-semibold">@Value</div>
+            @if (!string.IsNullOrEmpty(Detail))
+            {
+                <div class="text-muted small">@Detail</div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Value { get; set; } = string.Empty;
+    [Parameter] public string? Detail { get; set; }
+}

@@ -1,0 +1,234 @@
+@page "/attendance"
+@page "/attendance/{EventId:int}"
+@implements IDisposable
+@inject EventService EventService
+@inject SessionTracker SessionTracker
+@inject NavigationManager Navigation
+
+<PageTitle>Attendance · EventEase</PageTitle>
+
+<div class="d-flex flex-wrap align-items-baseline justify-content-between gap-2 mb-3">
+    <h1 class="mb-0">Attendance tracker</h1>
+    <span class="text-muted small" role="status">
+        <span class="live-dot" aria-hidden="true"></span>
+        Live · @SessionTracker.ActiveSessions active @(SessionTracker.ActiveSessions == 1 ? "session" : "sessions")
+    </span>
+</div>
+
+@* ---------- Overview: participation across all events ---------- *@
+<div class="table-responsive mb-4">
+    <table class="table align-middle attendance-overview">
+        <thead>
+            <tr>
+                <th scope="col">Event</th>
+                <th scope="col">Date</th>
+                <th scope="col" class="w-25">Booked</th>
+                <th scope="col" class="w-25">Checked in</th>
+                <th scope="col"><span class="visually-hidden">Actions</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var s in _summaries)
+            {
+                <tr @key="s.Event.Id" class="@(s.Event.Id == EventId ? "table-active" : null)">
+                    <th scope="row">@s.Event.Name</th>
+                    <td class="text-nowrap">@s.Event.Date.ToString("d MMM yyyy")</td>
+                    <td>
+                        <div class="small">@s.RegisteredPlaces / @s.Event.Capacity places</div>
+                        <Meter Percent="s.FillRate" Label="@($"{s.Event.Name} booked")" CssClass="bg-primary" />
+                    </td>
+                    <td>
+                        <div class="small">@s.CheckedInPlaces of @s.RegisteredPlaces (@s.AttendanceRate.ToString("0")%)</div>
+                        <Meter Percent="s.AttendanceRate" Label="@($"{s.Event.Name} checked in")" CssClass="bg-success" />
+                    </td>
+                    <td class="text-end">
+                        <a class="btn btn-sm btn-outline-primary" href="@AppRoutes.AttendanceForEvent(s.Event.Id)">Check in</a>
+                    </td>
+                </tr>
+            }
+        </tbody>
+        <tfoot>
+            <tr class="fw-semibold">
+                <th scope="row" colspan="2">All events</th>
+                <td>@_summaries.Sum(s => s.RegisteredPlaces) / @_summaries.Sum(s => s.Event.Capacity) places</td>
+                <td>@_summaries.Sum(s => s.CheckedInPlaces) of @_summaries.Sum(s => s.RegisteredPlaces) (@OverallRate.ToString("0")%)</td>
+                <td></td>
+            </tr>
+        </tfoot>
+    </table>
+</div>
+
+@* ---------- Check-in for one event ---------- *@
+@if (_selected is { } sel)
+{
+    <section aria-labelledby="checkin-heading">
+        <h2 id="checkin-heading" class="h4">@sel.Event.Name</h2>
+        <p class="text-muted">
+            @sel.Event.Date.ToString("dddd, d MMMM yyyy 'at' HH:mm") · @sel.Event.Location ·
+            <a href="@AppRoutes.EventDetails(sel.Event.Id)">Event details</a>
+        </p>
+
+        <div class="row row-cols-2 row-cols-md-4 g-3 mb-4">
+            <StatTile Label="Registered" Value="@sel.RegisteredPlaces.ToString()" Detail="@($"{sel.Parties} parties")" />
+            <StatTile Label="Checked in" Value="@sel.CheckedInPlaces.ToString()" Detail="@($"{sel.CheckedInParties} parties")" />
+            <StatTile Label="Not arrived" Value="@((sel.RegisteredPlaces - sel.CheckedInPlaces).ToString())"
+                      Detail="@($"{sel.Parties - sel.CheckedInParties} parties")" />
+            <StatTile Label="Attendance" Value="@($"{sel.AttendanceRate:0}%")" Detail="@($"{sel.RemainingPlaces} places still free")" />
+        </div>
+
+        <div class="row g-2 mb-3">
+            <div class="col-sm-7 col-md-5">
+                <label class="visually-hidden" for="attendee-search">Search attendees</label>
+                <input id="attendee-search" class="form-control" placeholder="Search by name or email…"
+                       @bind="_search" @bind:event="oninput" />
+            </div>
+            <div class="col-sm-5 col-md-3">
+                <label class="visually-hidden" for="status-filter">Status</label>
+                <select id="status-filter" class="form-select" @bind="_filter">
+                    <option value="@StatusFilter.All">All attendees</option>
+                    <option value="@StatusFilter.NotArrived">Not arrived</option>
+                    <option value="@StatusFilter.CheckedIn">Checked in</option>
+                </select>
+            </div>
+        </div>
+
+        @{ var rows = FilteredRegistrations; }
+        @if (_registrations.Count == 0)
+        {
+            <p class="text-muted">No one has registered for this event yet.</p>
+        }
+        else if (rows.Count == 0)
+        {
+            <p class="text-muted">No attendees match your filter.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead>
+                        <tr>
+                            <th scope="col">Name</th>
+                            <th scope="col">Email</th>
+                            <th scope="col" class="text-end">Places</th>
+                            <th scope="col">Registered</th>
+                            <th scope="col">Status</th>
+                            <th scope="col"><span class="visually-hidden">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in rows)
+                        {
+                            <tr @key="r.Id">
+                                <th scope="row">@r.FullName</th>
+                                <td>@r.Email</td>
+                                <td class="text-end">@r.Attendees</td>
+                                <td class="text-nowrap">@r.RegisteredAt.ToString("d MMM, HH:mm")</td>
+                                <td>
+                                    @if (r.CheckedInAt is { } at)
+                                    {
+                                        <span class="badge text-bg-success">Checked in @at.ToString("HH:mm")</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge text-bg-secondary">Not arrived</span>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    @if (r.IsCheckedIn)
+                                    {
+                                        <button type="button" class="btn btn-sm btn-outline-secondary"
+                                                @onclick="() => SetCheckedIn(r, false)">Undo</button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="btn btn-sm btn-success"
+                                                @onclick="() => SetCheckedIn(r, true)">Check in</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
+else
+{
+    <p class="text-muted">Choose an event above to check attendees in.</p>
+}
+
+@code {
+    private enum StatusFilter { All, NotArrived, CheckedIn }
+
+    private IReadOnlyList<AttendanceSummary> _summaries = [];
+    private AttendanceSummary? _selected;
+    private IReadOnlyList<RegistrationRecord> _registrations = [];
+    private string _search = string.Empty;
+    private StatusFilter _filter;
+
+    /// <summary>Optional: the event whose attendees are shown for check-in.</summary>
+    [Parameter] public int? EventId { get; set; }
+
+    private double OverallRate
+    {
+        get
+        {
+            var registered = _summaries.Sum(s => s.RegisteredPlaces);
+            return registered == 0 ? 0 : 100.0 * _summaries.Sum(s => s.CheckedInPlaces) / registered;
+        }
+    }
+
+    private List<RegistrationRecord> FilteredRegistrations => _registrations
+        .Where(r => _filter switch
+        {
+            StatusFilter.CheckedIn => r.IsCheckedIn,
+            StatusFilter.NotArrived => !r.IsCheckedIn,
+            _ => true,
+        })
+        .Where(r => string.IsNullOrWhiteSpace(_search)
+                    || r.FullName.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                    || r.Email.Contains(_search, StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+    protected override void OnInitialized()
+    {
+        // Shared data: refresh when anyone (in any session) registers or checks someone in.
+        EventService.Changed += OnDataChanged;
+        SessionTracker.Changed += OnDataChanged;
+    }
+
+    protected override void OnParametersSet()
+    {
+        _search = string.Empty;
+        _filter = StatusFilter.All;
+        Load();
+        if (EventId is not null && _selected is null) Navigation.NotFound();
+    }
+
+    private void Load()
+    {
+        _summaries = EventService.GetAttendanceSummaries();
+        _selected = EventId is { } id ? _summaries.FirstOrDefault(s => s.Event.Id == id) : null;
+        _registrations = _selected is null ? [] : EventService.GetRegistrations(_selected.Event.Id);
+    }
+
+    private void SetCheckedIn(RegistrationRecord r, bool checkedIn)
+    {
+        EventService.SetCheckedIn(r.Id, checkedIn);
+        Load(); // reflect our own change immediately; other sessions update via Changed
+    }
+
+    // May be raised from another circuit's thread: marshal onto this component's dispatcher.
+    private void OnDataChanged() => _ = InvokeAsync(() =>
+    {
+        Load();
+        StateHasChanged();
+    });
+
+    public void Dispose()
+    {
+        EventService.Changed -= OnDataChanged;
+        SessionTracker.Changed -= OnDataChanged;
+    }
+}

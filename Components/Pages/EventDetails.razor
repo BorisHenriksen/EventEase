@@ -1,0 +1,75 @@
+@page "/events/{Id:int}"
+@inject EventService EventService
+@inject NavigationManager Navigation
+
+@if (_event is not null)
+{
+    <PageTitle>@_event.Name · EventEase</PageTitle>
+
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="@AppRoutes.Events">Events</a></li>
+            <li class="breadcrumb-item active" aria-current="page">@_event.Name</li>
+        </ol>
+    </nav>
+
+    <h1>@_event.Name</h1>
+
+    <div class="row g-4">
+        <div class="col-md-5">
+            @*
+                Two-way binding: edits in the card flow back into _event,
+                then :after persists them to the service.
+            *@
+            <EventCard @bind-Event="_event" @bind-Event:after="Save" Editable="true" ShowLinks="false" />
+        </div>
+
+        <div class="col-md-7">
+            <h2 class="h5">About this event</h2>
+            <p>@_event.Description</p>
+            <dl class="row">
+                <dt class="col-sm-4">Date</dt>
+                <dd class="col-sm-8">@_event.Date.ToString("dddd, d MMMM yyyy 'at' HH:mm")</dd>
+                <dt class="col-sm-4">Location</dt>
+                <dd class="col-sm-8">@_event.Location</dd>
+                <dt class="col-sm-4">Category</dt>
+                <dd class="col-sm-8">@_event.Category</dd>
+                <dt class="col-sm-4">Capacity</dt>
+                <dd class="col-sm-8">@EventService.GetRegisteredCount(_event.Id) / @_event.Capacity registered</dd>
+                @if (EventService.GetAttendanceSummary(_event.Id) is { } att)
+                {
+                    <dt class="col-sm-4">Attendance</dt>
+                    <dd class="col-sm-8">
+                        @att.CheckedInPlaces of @att.RegisteredPlaces checked in
+                        · <a href="@AppRoutes.AttendanceForEvent(_event.Id)">Open tracker</a>
+                    </dd>
+                }
+            </dl>
+            <div class="d-flex gap-2">
+                <a class="btn btn-primary" href="@AppRoutes.RegisterForEvent(_event.Id)">Register for this event</a>
+                <a class="btn btn-outline-secondary" href="@AppRoutes.Events">Back to events</a>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private EventItem? _event;
+
+    [Parameter] public int Id { get; set; }
+
+    // OnParametersSet (not OnInitialized) so navigating from /events/1 to /events/2
+    // reloads data when Blazor reuses this component instance.
+    protected override void OnParametersSet()
+    {
+        _event = EventService.GetEvent(Id);
+
+        // Unknown id: render the app's NotFound page with a real HTTP 404 (not a 200 "soft 404").
+        if (_event is null) Navigation.NotFound();
+    }
+
+    private void Save()
+    {
+        if (_event is not null) EventService.UpdateEvent(_event);
+    }
+}

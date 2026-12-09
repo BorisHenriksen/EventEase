@@ -1,0 +1,83 @@
+@*
+    EventCard — displays an event's name, date and location, and optionally lets the user edit them.
+
+    Two-way binding:
+      <EventCard @bind-Event="myEvent" />                         parent field updates on each edit
+      <EventCard @bind-Event="myEvent" @bind-Event:after="Save" /> ...and then runs Save()
+
+    The card never mutates its [Parameter]. Each input uses @bind:get / @bind:set, builds a new
+    record with `with { ... }` and raises EventChanged, so the parent stays the owner of the state.
+*@
+
+<article class="card event-card h-100 shadow-sm">
+    <div class="card-body d-flex flex-column">
+        @if (_editing)
+        {
+            <div class="mb-2">
+                <label class="form-label small" for="name-@Event.Id">Event name</label>
+                <input id="name-@Event.Id" class="form-control form-control-sm"
+                       @bind:get="Event.Name" @bind:set="SetName" @bind:event="oninput" />
+            </div>
+            <div class="mb-2">
+                <label class="form-label small" for="date-@Event.Id">Date</label>
+                <input id="date-@Event.Id" type="datetime-local" class="form-control form-control-sm"
+                       @bind:get="Event.Date" @bind:set="SetDate" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label small" for="location-@Event.Id">Location</label>
+                <input id="location-@Event.Id" class="form-control form-control-sm"
+                       @bind:get="Event.Location" @bind:set="SetLocation" @bind:event="oninput" />
+            </div>
+        }
+        else
+        {
+            <span class="badge category-@Event.Category.ToString().ToLowerInvariant() align-self-start mb-2">@Event.Category</span>
+            <h5 class="card-title">@(string.IsNullOrWhiteSpace(Event.Name) ? "(untitled event)" : Event.Name)</h5>
+            <p class="card-text mb-1">
+                <span class="bi-label" aria-hidden="true">📅</span>
+                <time datetime="@Event.Date.ToString("s")">@Event.Date.ToString("dddd, d MMM yyyy 'at' HH:mm")</time>
+            </p>
+            <p class="card-text">
+                <span class="bi-label" aria-hidden="true">📍</span> @Event.Location
+            </p>
+        }
+
+        <div class="mt-auto d-flex flex-wrap gap-2">
+            @if (ShowLinks)
+            {
+                <a class="btn btn-sm btn-outline-primary" href="@AppRoutes.EventDetails(Event.Id)">Details</a>
+                <a class="btn btn-sm btn-primary" href="@AppRoutes.RegisterForEvent(Event.Id)">Register</a>
+            }
+            @if (Editable)
+            {
+                <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" @onclick="ToggleEdit">
+                    @(_editing ? "Done" : "Edit")
+                </button>
+            }
+        </div>
+    </div>
+</article>
+
+@code {
+    private bool _editing;
+
+    /// <summary>The event to display. Required.</summary>
+    [Parameter, EditorRequired] public EventItem Event { get; set; } = default!;
+
+    /// <summary>Raised with a new <see cref="EventItem"/> whenever a field is edited. Enables @bind-Event.</summary>
+    [Parameter] public EventCallback<EventItem> EventChanged { get; set; }
+
+    /// <summary>Shows the Edit button so name, date and location can be changed inline.</summary>
+    [Parameter] public bool Editable { get; set; }
+
+    /// <summary>Shows the Details / Register navigation links.</summary>
+    [Parameter] public bool ShowLinks { get; set; } = true;
+
+    private void ToggleEdit() => _editing = !_editing;
+
+    private Task SetName(string? value) => Update(Event with { Name = value ?? string.Empty });
+    private Task SetDate(DateTime value) => Update(Event with { Date = value });
+    private Task SetLocation(string? value) => Update(Event with { Location = value ?? string.Empty });
+
+    private Task Update(EventItem updated) => EventChanged.InvokeAsync(updated);
+}

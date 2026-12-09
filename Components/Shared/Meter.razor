@@ -1,0 +1,15 @@
+@* A thin, accessible progress bar for a 0–100 percentage. *@
+<div class="progress meter" role="progressbar" aria-label="@Label"
+     aria-valuenow="@Clamped.ToString("0")" aria-valuemin="0" aria-valuemax="100">
+    <div class="progress-bar @CssClass" style="width: @Clamped.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></div>
+</div>
+
+@code {
+    [Parameter] public double Percent { get; set; }
+    [Parameter] public string? Label { get; set; }
+
+    /// <summary>Bootstrap background class for the bar, e.g. bg-success.</summary>
+    [Parameter] public string CssClass { get; set; } = "bg-primary";
+
+    private double Clamped => Math.Clamp(Percent, 0, 100);
+}

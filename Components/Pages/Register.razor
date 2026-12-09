@@ -1,0 +1,145 @@
+@page "/register"
+@page "/events/{Id:int}/register"
+@implements IDisposable
+@inject EventService EventService
+@inject UserSession Session
+
+<PageTitle>Register · EventEase</PageTitle>
+
+<h1>Event registration</h1>
+
+@if (_confirmed is not null)
+{
+    <div class="alert alert-success" role="status">
+        <h2 class="h5">You're registered!</h2>
+        <p class="mb-0">
+            @_registration.FullName, we've booked @_registration.Attendees
+            @(_registration.Attendees == 1 ? "place" : "places") for
+            <strong>@_confirmed.Name</strong> on @_confirmed.Date.ToString("d MMM yyyy").
+            A confirmation will be sent to @_registration.Email.
+        </p>
+    </div>
+    <div class="d-flex gap-2">
+        <a class="btn btn-primary" href="@AppRoutes.EventDetails(_confirmed.Id)">View event</a>
+        <a class="btn btn-outline-secondary" href="@AppRoutes.Events">Browse more events</a>
+    </div>
+}
+else
+{
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <EditForm Model="_registration" OnValidSubmit="Submit" FormName="registration">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger" />
+
+                @if (_error is not null)
+                {
+                    <div class="alert alert-warning" role="alert">@_error</div>
+                }
+
+                <div class="mb-3">
+                    <label class="form-label" for="event">Event</label>
+                    <InputSelect id="event" class="form-select" @bind-Value="_registration.EventId">
+                        <option value="0">-- Choose an event --</option>
+                        @foreach (var s in _options)
+                        {
+                            var (ev, left) = (s.Event, s.RemainingPlaces);
+                            <option value="@ev.Id" disabled="@(left == 0 && ev.Id != _registration.EventId)">
+                                @ev.Name (@ev.Date.ToString("d MMM yyyy")) — @(left == 0 ? "fully booked" : $"{left} places left")
+                            </option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="() => _registration.EventId" class="text-danger" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="name">Full name</label>
+                    <InputText id="name" class="form-control" @bind-Value="_registration.FullName" />
+                    <ValidationMessage For="() => _registration.FullName" class="text-danger" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="email">Email</label>
+                    <InputText id="email" type="email" class="form-control" @bind-Value="_registration.Email" />
+                    <ValidationMessage For="() => _registration.Email" class="text-danger" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="attendees">Number of attendees</label>
+                    <InputNumber id="attendees" class="form-control" style="max-width: 8rem"
+                                 @bind-Value="_registration.Attendees" />
+                    <ValidationMessage For="() => _registration.Attendees" class="text-danger" />
+                </div>
+
+                <button type="submit" class="btn btn-primary">Register</button>
+                <a class="btn btn-link" href="@AppRoutes.Events">Cancel</a>
+            </EditForm>
+        </div>
+
+        @if (SelectedEvent is { } selected)
+        {
+            <div class="col-lg-5">
+                <h2 class="h6 text-muted">You are registering for</h2>
+                <EventCard Event="selected" ShowLinks="false" />
+                <a class="d-inline-block mt-2" href="@AppRoutes.EventDetails(selected.Id)">View full details</a>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private IReadOnlyList<AttendanceSummary> _options = [];
+    private Registration _registration = new();
+    private EventItem? _confirmed;
+
+    /// <summary>Optional: pre-selects the event when reached via /events/{id}/register.</summary>
+    [Parameter] public int? Id { get; set; }
+
+    private EventItem? SelectedEvent => EventService.GetEvent(_registration.EventId);
+
+    private string? _error;
+
+    // Session restores after the first render, so prefill again when it arrives.
+    protected override void OnInitialized() => Session.Changed += OnSessionChanged;
+
+    protected override void OnParametersSet()
+    {
+        _options = EventService.GetAttendanceSummaries();
+        _registration = new Registration { EventId = Id ?? 0 };
+        _confirmed = null;
+        _error = null;
+        PrefillFromSession();
+    }
+
+    /// <summary>Returning users don't retype their details; never overwrite what they've typed.</summary>
+    private void PrefillFromSession()
+    {
+        if (string.IsNullOrEmpty(_registration.FullName)) _registration.FullName = Session.FullName ?? string.Empty;
+        if (string.IsNullOrEmpty(_registration.Email)) _registration.Email = Session.Email ?? string.Empty;
+    }
+
+    private async Task Submit()
+    {
+        _error = null;
+        if (!EventService.TryRegister(_registration, out var record))
+        {
+            _options = EventService.GetAttendanceSummaries(); // someone else may have booked meanwhile
+            var left = EventService.GetRemainingCapacity(_registration.EventId);
+            _error = left == 0
+                ? "Sorry, this event is fully booked."
+                : $"Only {left} {(left == 1 ? "place is" : "places are")} left for this event. Please reduce the number of attendees.";
+            return;
+        }
+
+        await Session.RecordRegistrationAsync(record);
+        _confirmed = EventService.GetEvent(record.EventId);
+    }
+
+    private void OnSessionChanged() => _ = InvokeAsync(() =>
+    {
+        if (_confirmed is null) PrefillFromSession();
+        StateHasChanged();
+    });
+
+    public void Dispose() => Session.Changed -= OnSessionChanged;
+}

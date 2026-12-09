@@ -1,0 +1,22 @@
+.event-card {
+    border-radius: 0.75rem;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.event-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.12) !important;
+}
+
+.category-corporate {
+    background-color: #1b4f8a;
+}
+
+.category-social {
+    background-color: #a3366b;
+}
+
+.bi-label {
+    display: inline-block;
+    width: 1.5rem;
+}

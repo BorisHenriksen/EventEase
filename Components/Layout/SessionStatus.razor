@@ -1,0 +1,36 @@
+@*
+    Shows who the current session belongs to, in the layout's top bar.
+    Also restores UserSession from browser storage: that needs JS interop, which only
+    works after the first interactive render (not during prerendering).
+*@
+@implements IDisposable
+@inject UserSession Session
+@inject NavigationManager Navigation
+
+@if (Session.IsIdentified)
+{
+    <span class="session-user text-muted small" title="Session started @Session.StartedAt.ToString("t")">
+        Signed in as <strong>@Session.FullName</strong>
+    </span>
+    <a href="@AppRoutes.MyRegistrations">My registrations (@Session.RegistrationIds.Count)</a>
+    <button type="button" class="btn btn-link p-0" @onclick="EndSession">End session</button>
+}
+
+@code {
+    protected override void OnInitialized() => Session.Changed += OnSessionChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await Session.InitializeAsync();
+    }
+
+    private async Task EndSession()
+    {
+        await Session.EndAsync();
+        Navigation.NavigateTo(AppRoutes.Home);
+    }
+
+    private void OnSessionChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Session.Changed -= OnSessionChanged;
+}

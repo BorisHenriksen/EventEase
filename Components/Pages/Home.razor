@@ -1,0 +1,21 @@
+﻿@page "/"
+@inject EventService EventService
+
+<PageTitle>EventEase</PageTitle>
+
+<section class="p-4 p-md-5 mb-4 bg-light rounded-3">
+    <h1 class="display-6">Welcome to EventEase</h1>
+    <p class="lead">Corporate and social events, planned and managed in one place.</p>
+    <a class="btn btn-primary btn-lg" href="@AppRoutes.Events">Browse events</a>
+    <a class="btn btn-outline-primary btn-lg" href="@AppRoutes.Register">Register</a>
+</section>
+
+<h2 class="h4 mb-3">Coming up next</h2>
+<div class="row row-cols-1 row-cols-md-3 g-4">
+    @foreach (var ev in EventService.GetEvents().Take(3))
+    {
+        <div class="col" @key="ev.Id">
+            <EventCard Event="ev" />
+        </div>
+    }
+</div>

@@ -1,0 +1,80 @@
+@page "/my-registrations"
+@implements IDisposable
+@inject UserSession Session
+@inject EventService EventService
+
+<PageTitle>My registrations · EventEase</PageTitle>
+
+<h1>My registrations</h1>
+
+@if (!Session.IsLoaded)
+{
+    <p class="text-muted">Loading your session…</p>
+}
+else if (_items.Count == 0)
+{
+    <p>You haven't registered for any events in this session yet.</p>
+    <a class="btn btn-primary" href="@AppRoutes.Events">Browse events</a>
+}
+else
+{
+    <p class="text-muted">
+        Registrations made by @Session.FullName (@Session.Email) in this browser session.
+    </p>
+    <div class="list-group mb-3">
+        @foreach (var (reg, ev) in _items)
+        {
+            <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-start gap-3"
+               href="@AppRoutes.EventDetails(ev.Id)" @key="reg.Id">
+                <div>
+                    <div class="fw-semibold">@ev.Name</div>
+                    <div class="small text-muted">@ev.Date.ToString("dddd, d MMM yyyy 'at' HH:mm") · @ev.Location</div>
+                </div>
+                <div class="text-end text-nowrap">
+                    <div>@reg.Attendees @(reg.Attendees == 1 ? "place" : "places")</div>
+                    @if (reg.IsCheckedIn)
+                    {
+                        <span class="badge text-bg-success">Attended</span>
+                    }
+                    else
+                    {
+                        <span class="badge text-bg-light border">Booked</span>
+                    }
+                </div>
+            </a>
+        }
+    </div>
+    <a class="btn btn-outline-primary" href="@AppRoutes.Events">Register for another event</a>
+}
+
+@code {
+    private List<(RegistrationRecord Registration, EventItem Event)> _items = [];
+
+    protected override void OnInitialized()
+    {
+        Session.Changed += OnChanged;
+        EventService.Changed += OnChanged; // e.g. a check-in at the venue
+        Load();
+    }
+
+    private void Load()
+    {
+        _items = [];
+        foreach (var reg in EventService.GetRegistrations(Session.RegistrationIds))
+        {
+            if (EventService.GetEvent(reg.EventId) is { } ev) _items.Add((reg, ev));
+        }
+    }
+
+    private void OnChanged() => _ = InvokeAsync(() =>
+    {
+        Load();
+        StateHasChanged();
+    });
+
+    public void Dispose()
+    {
+        Session.Changed -= OnChanged;
+        EventService.Changed -= OnChanged;
+    }
+}
